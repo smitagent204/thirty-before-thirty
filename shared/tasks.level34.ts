@@ -93,7 +93,7 @@ export const LEVEL_3_4_TASKS: Task[] = [
   {
     id: 'l3-3',
     level: 3,
-    order: 3,
+    order: 5,
     points: 5,
     emoji: '⛸️',
     title: 'Утренний лёд в Севкабель Порту',
@@ -190,7 +190,7 @@ export const LEVEL_3_4_TASKS: Task[] = [
   {
     id: 'l3-5',
     level: 3,
-    order: 5,
+    order: 3,
     points: 5,
     allowCollage: true,
     emoji: '🐈',
@@ -379,7 +379,7 @@ export const LEVEL_3_4_TASKS: Task[] = [
   {
     id: 'l4-1',
     level: 4,
-    order: 4,
+    order: 2,
     points: 7,
     emoji: '🏨',
     title: 'Загородный отель на одну ночь',
@@ -467,7 +467,7 @@ export const LEVEL_3_4_TASKS: Task[] = [
   {
     id: 'l4-3',
     level: 4,
-    order: 2,
+    order: 4,
     points: 7,
     emoji: '🦙',
     title: 'Зимнее сафари к альпакам в «Охта Парке»',

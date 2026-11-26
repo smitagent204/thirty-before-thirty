@@ -734,7 +734,7 @@ export const LEVEL_1_2_TASKS: Task[] = [
   {
     id: 'l2-12',
     level: 2,
-    order: 12,
+    order: 13,
     points: 2,
     emoji: '🎬',
     title: 'Ролик «1 секунда в день» за месяц до 30',
@@ -781,7 +781,7 @@ export const LEVEL_1_2_TASKS: Task[] = [
   {
     id: 'l2-13',
     level: 2,
-    order: 13,
+    order: 12,
     points: 2,
     emoji: '🍵',
     title: 'Свидание с бумажной книгой в соседнем кафе',
