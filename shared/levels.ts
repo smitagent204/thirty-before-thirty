@@ -51,5 +51,10 @@ export const LEVEL_BY_ID = new Map(LEVELS.map((level) => [level.id, level]));
 
 /** Сколько задач уровня открыто одновременно */
 export function openSlotsForLevel(levelId: LevelMeta['id']): number {
-  return levelId === 2 ? 3 : 1;
+  // В «Тропах Дыбенко» задач больше всего — держим окно из трёх. В «Городских
+  // выходных» смотришь на два задания вперёд, чтобы можно было выбрать погоду
+  // и настроение, а не ждать по одной.
+  if (levelId === 2) return 3;
+  if (levelId === 3) return 2;
+  return 1;
 }
