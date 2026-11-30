@@ -22,7 +22,11 @@ const PASS_SCORE = 70;
 const INVALID_SCORE = 0;
 const FALLBACK_MISS_PERCENT = 35;
 /** Небольшой штраф, если кадр похож на скачанный, но прямых улик нет. */
-const SOURCE_PENALTY = 20;
+/**
+ * Небольшой штраф за подозрение в скачивании. Он не валит кадр по содержанию
+ * и снимается вторым ракурсом, поэтому ложное срабатывание стоит дёшево.
+ */
+const SOURCE_PENALTY = 10;
 const SOURCE_DOWNLOADED_REASON =
   'Кадр выглядит как скачанный из интернета — для квеста нужен свой снимок с места.';
 
@@ -275,7 +279,13 @@ function buildVerdict(
   // Скачанный кадр не засчитывается, даже если всё формально «видно»:
   // смысл заданий в том, чтобы человек снял это сам. Если модель сама не
   // уверена, это не «downloaded», а «suspicious» — не обнуляем честное фото.
-  const downloaded = raw.source === 'downloaded' && raw.sourceConfidence >= 0.6;
+  // Обнуляем кадр только при уверенной оценке И названной улике. Догадка
+  // «кажется, из интернета» без конкретики остаётся подозрением: честный,
+  // но аккуратный кадр не должен пропадать из-за неё.
+  const downloaded =
+    raw.source === 'downloaded' &&
+    raw.sourceConfidence >= 0.7 &&
+    Boolean(raw.sourceNote);
   if (downloaded) {
     return {
       score: INVALID_SCORE,
@@ -874,10 +884,13 @@ function applyOrigin(raw: RawVerdict, origin: OriginCheck): RawVerdict {
     (rank(origin.source) === rank(current.source) && origin.confidence > current.confidence);
   if (!originWins) return raw;
 
-  // Низкая уверенность в «downloaded» не должна обнулять честное фото:
-  // такой случай остаётся подозрением и лечится вторым ракурсом.
+  // Низкая уверенность или отсутствие названной улики не должны обнулять
+  // честное фото: такой случай остаётся подозрением и лечится вторым ракурсом.
   const source: RawSource =
-    origin.source === 'downloaded' && origin.confidence < 0.6 ? 'suspicious' : origin.source;
+    origin.source === 'downloaded' &&
+    (origin.confidence < 0.7 || !origin.note)
+      ? 'suspicious'
+      : origin.source;
 
   return {
     ...raw,
