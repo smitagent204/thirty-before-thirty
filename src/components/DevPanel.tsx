@@ -57,6 +57,10 @@ export function DevPanel({ onClose }: DevPanelProps) {
   const [inspectState, setInspectState] = useState<WifeTaskState | null>(null);
   const [inspectError, setInspectError] = useState<string | null>(null);
   const [inspectLoading, setInspectLoading] = useState(false);
+  // Полный сброс требует второго нажатия: случайно удалить чужие данные нельзя.
+  const [inspectResetArmed, setInspectResetArmed] = useState(false);
+  const [inspectResetting, setInspectResetting] = useState(false);
+  const [inspectResetNote, setInspectResetNote] = useState<string | null>(null);
   const [introOnExit, setIntroOnExit] = useState(false);
   const prizeInput = useRef<HTMLInputElement>(null);
 
@@ -199,12 +203,49 @@ export function DevPanel({ onClose }: DevPanelProps) {
     setInspectState(null);
     setInspectError(null);
     setInspectLoading(true);
+    setInspectResetArmed(false);
+    setInspectResetting(false);
+    setInspectResetNote(null);
     try {
       setInspectState(await api.wifeTask(task.id));
     } catch (error) {
       setInspectError(inspectErrorText(error));
     } finally {
       setInspectLoading(false);
+    }
+  };
+
+  /** Полный сброс задания жены — только после второго нажатия «Да, удалить». */
+  const resetWifeTask = async (task: Task) => {
+    if (!serverMode || inspectResetting) return;
+    setInspectResetting(true);
+    setInspectResetNote(null);
+    try {
+      const result = await api.resetWifeTask(task.id);
+      setInspectResetArmed(false);
+      setInspectState({ completed: false, manual: false, createdAt: null, photo: null });
+      setInspectResetNote(
+        result.deletedPhotos > 0
+          ? `Задание сброшено, фото удалено: ${result.deletedPhotos}.`
+          : 'Задание сброшено — фото по нему не было.',
+      );
+      setWifeCompleted((prev) => prev.filter((id) => id !== task.id));
+      setWifeManual((prev) => prev.filter((id) => id !== task.id));
+      setWifePhotos((prev) => {
+        const next = { ...prev };
+        delete next[task.id];
+        return next;
+      });
+      // Перечитываем список с сервера, чтобы точки «выполнено» и баллы сошлись.
+      void loadWife();
+    } catch (error) {
+      setInspectResetNote(
+        error instanceof ApiError
+          ? `Не удалось сбросить: ${inspectErrorText(error)}`
+          : 'Не удалось сбросить: сеть.',
+      );
+    } finally {
+      setInspectResetting(false);
     }
   };
 
@@ -830,6 +871,53 @@ export function DevPanel({ onClose }: DevPanelProps) {
                     </div>
                   )}
                 </>
+              )}
+
+              {!inspectLoading && !inspectError && inspectState && (
+                <div style={{ marginTop: 16 }}>
+                  {inspectResetArmed ? (
+                    <>
+                      <p className="dev-note dev-note--danger">
+                        Удалятся отметка о выполнении и все фото жены по этому заданию.
+                        Вернуть их нельзя.
+                      </p>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          disabled={inspectResetting}
+                          onClick={() => setInspectResetArmed(false)}
+                        >
+                          Отмена
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--danger btn--sm"
+                          disabled={inspectResetting}
+                          onClick={() => void resetWifeTask(inspectTask)}
+                        >
+                          {inspectResetting ? 'Удаляем…' : 'Да, удалить'}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--danger btn--sm"
+                      onClick={() => {
+                        setInspectResetNote(null);
+                        setInspectResetArmed(true);
+                      }}
+                    >
+                      🗑 Полностью сбросить задание жены
+                    </button>
+                  )}
+                  {inspectResetNote && (
+                    <p className="dev-note" style={{ marginTop: 8 }}>
+                      {inspectResetNote}
+                    </p>
+                  )}
+                </div>
               )}
             </div>
 

@@ -223,10 +223,20 @@ export const api = {
       }),
     }),
 
-  manual: (taskId: string, pin: string) =>
+  manual: (
+    taskId: string,
+    pin: string,
+    photo?: { image: string; fingerprint?: string; meta?: PhotoMeta | null } | null,
+  ) =>
     request<ManualResult>(`/api/tasks/${encodeURIComponent(taskId)}/manual`, {
       method: 'POST',
-      body: JSON.stringify({ pin }),
+      body: JSON.stringify({
+        pin,
+        // Кадр, который не прошёл проверку, но задание подтвердили кодом.
+        image: photo?.image,
+        fingerprint: photo?.fingerprint || undefined,
+        meta: photo?.meta ?? undefined,
+      }),
     }),
 
   openChest: () => request<ServerState>('/api/chest/open', { method: 'POST' }),
@@ -258,6 +268,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ taskId, deductionId }),
     }),
+
+  /** Полный сброс задания жены: выполнение и все фото по нему. */
+  resetWifeTask: (taskId: string) =>
+    request<{ taskId: string; title: string; deletedPhotos: number }>(
+      '/api/dev/reset-wife-task',
+      {
+        method: 'POST',
+        body: JSON.stringify({ taskId }),
+      },
+    ),
 
   photo: (taskId: string) =>
     request<PhotoResult>(`/api/tasks/${encodeURIComponent(taskId)}/photo`),

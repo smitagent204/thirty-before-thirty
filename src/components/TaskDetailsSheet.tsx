@@ -30,7 +30,11 @@ interface TaskDetailsSheetProps {
   /** Подтянуть состояние с сервера после успешной проверки. */
   onChecked: () => Promise<void>;
   onDevComplete: (taskId: string) => Promise<void>;
-  onManualComplete: (taskId: string, pin: string) => Promise<boolean>;
+  onManualComplete: (
+    taskId: string,
+    pin: string,
+    photo?: { image: string; fingerprint?: string; meta?: PhotoMeta | null } | null,
+  ) => Promise<boolean>;
 }
 
 export function TaskDetailsSheet({
@@ -1096,7 +1100,37 @@ export function TaskDetailsSheet({
       {manualOpen && (
         <ManualApprovalSheet
           onClose={() => setManualOpen(false)}
-          onSubmit={(pin) => onManualComplete(task.id, pin)}
+          onSubmit={async (pin) => {
+            // Кадр, который проверяли, уже сжат — берём его. Если проверку не
+            // запускали, сжимаем выбранный файл, чтобы фото всё равно попало
+            // в историю вместе с ручным засчитыванием.
+            let photo: {
+              image: string;
+              fingerprint?: string;
+              meta?: PhotoMeta | null;
+            } | null = checkedImage
+              ? {
+                  image: checkedImage,
+                  fingerprint: checkedFingerprint ?? undefined,
+                  meta: checkedMeta,
+                }
+              : null;
+
+            if (!photo && file) {
+              try {
+                const packed = await compressPhoto(file);
+                photo = {
+                  image: packed.image,
+                  fingerprint: packed.fingerprint,
+                  meta: packed.meta,
+                };
+              } catch {
+                // Не удалось сжать — задание всё равно можно засчитать кодом.
+              }
+            }
+
+            return onManualComplete(task.id, pin, photo);
+          }}
           onSuccess={() => {
             setManualOpen(false);
             onClose();

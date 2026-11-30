@@ -3,7 +3,7 @@ import { AnimatePresence } from 'framer-motion';
 import { LEVELS, LEVEL_BY_ID, TOTAL_POINTS } from '@shared/levels';
 import { computePoints, computeStatuses, tasksOfLevel } from '@shared/progress';
 import { TASK_BY_ID } from '@shared/tasks';
-import type { LevelId, Task } from '@shared/types';
+import type { LevelId, PhotoMeta, Task } from '@shared/types';
 import { Header } from './components/Header';
 import { TabBar } from './components/TabBar';
 import { HallOfFame, type GalleryEntry } from './components/HallOfFame';
@@ -15,7 +15,7 @@ import { PointsFlight } from './components/PointsFlight';
 import { useProgressStore } from './store/useProgressStore';
 import { impact, useTelegram } from './telegram/useTelegram';
 import { api, ApiError, type WifeState } from './api/client';
-import { loadPhoto, warmPhotos } from './api/photoCache';
+import { invalidatePhoto, loadPhoto, warmPhotos } from './api/photoCache';
 import { MANUAL_APPROVAL_PIN } from './config';
 
 function firstAvailableLevel(completed: string[]): LevelId {
@@ -233,7 +233,11 @@ export default function App() {
     if (task) showToast(`Задание выполнено: +${task.points}`);
   };
 
-  const handleManualComplete = async (taskId: string, pin: string): Promise<boolean> => {
+  const handleManualComplete = async (
+    taskId: string,
+    pin: string,
+    photo?: { image: string; fingerprint?: string; meta?: PhotoMeta | null } | null,
+  ): Promise<boolean> => {
     const task = TASK_BY_ID.get(taskId);
     if (!task) return false;
 
@@ -246,8 +250,10 @@ export default function App() {
     }
 
     try {
-      const state = await api.manual(taskId, pin);
+      const state = await api.manual(taskId, pin, photo);
       hydrate(state);
+      // Фото могло сохраниться в историю — старый кэш больше не актуален.
+      invalidatePhoto(taskId);
       showToast(`Засчитано вручную: +${task.points}`);
       return true;
     } catch (error) {

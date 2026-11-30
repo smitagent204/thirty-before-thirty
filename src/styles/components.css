@@ -1409,6 +1409,12 @@
   line-height: 1.5;
 }
 
+/* Предупреждение перед необратимым удалением данных. */
+.dev-note--danger {
+  margin: 0 0 8px;
+  color: #ffb3b3;
+}
+
 .dev-prize {
   display: flex;
   justify-content: center;

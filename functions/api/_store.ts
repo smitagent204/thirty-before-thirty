@@ -10,6 +10,8 @@ export interface SavePhotoInput {
   verdict: AiVerdict;
   /** Задание уже было выполнено: новый кадр заменяет фото, баллы не начисляются. */
   alreadyCompleted: boolean;
+  /** Задание засчитано по коду подтверждения, а не проверкой ИИ. */
+  manual?: boolean;
 }
 
 /**
@@ -49,8 +51,14 @@ export async function saveApprovedPhoto(env: Env, input: SavePhotoInput): Promis
       env.DB.prepare(
         `INSERT OR IGNORE INTO completions
            (telegram_id, task_id, points, manual, photo_id)
-         VALUES (?, ?, ?, 0, ?)`,
-      ).bind(input.telegramId, input.task.id, input.task.points, photoId),
+         VALUES (?, ?, ?, ?, ?)`,
+      ).bind(
+        input.telegramId,
+        input.task.id,
+        input.task.points,
+        input.manual ? 1 : 0,
+        photoId,
+      ),
     );
   }
 

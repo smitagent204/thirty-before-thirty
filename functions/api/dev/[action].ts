@@ -372,6 +372,38 @@ async function dismissWifeDeduction(ctx: Ctx): Promise<Response> {
   });
 }
 
+/**
+ * Полный сброс одного задания жены: выполнение и все фото по нему, чтобы
+ * задание можно было пройти заново. Действует только владелец.
+ */
+async function resetWifeTask(ctx: Ctx): Promise<Response> {
+  const body = await readJson<WifeTaskBody>(ctx.request);
+  const task = body?.taskId ? TASK_BY_ID.get(body.taskId) : undefined;
+  if (!task) return json({ error: 'task_not_found' }, 404);
+
+  const telegramId = getWifeId(ctx.env);
+  if (!telegramId) return json({ error: 'wife_not_configured' }, 400);
+
+  const photos = await ctx.env.DB.prepare(
+    'SELECT COUNT(*) AS total FROM photos WHERE telegram_id = ? AND task_id = ?',
+  )
+    .bind(telegramId, task.id)
+    .first<{ total: number }>();
+
+  await ctx.env.DB.batch([
+    ctx.env.DB.prepare('DELETE FROM photos WHERE telegram_id = ? AND task_id = ?')
+      .bind(telegramId, task.id),
+    ctx.env.DB.prepare('DELETE FROM completions WHERE telegram_id = ? AND task_id = ?')
+      .bind(telegramId, task.id),
+  ]);
+
+  return json({
+    taskId: task.id,
+    title: task.title,
+    deletedPhotos: photos?.total ?? 0,
+  });
+}
+
 async function reset(ctx: Ctx, telegramId: number): Promise<Response> {
   await ctx.env.DB.batch([
     ctx.env.DB.prepare('DELETE FROM completions WHERE telegram_id = ?').bind(telegramId),
@@ -427,6 +459,8 @@ export const onRequestPost = async (ctx: Ctx): Promise<Response> => {
         return await recheckWifeTask(ctx);
       case 'dismiss-wife-deduction':
         return await dismissWifeDeduction(ctx);
+      case 'reset-wife-task':
+        return await resetWifeTask(ctx);
       case 'prize':
         return await savePrize(ctx);
       default:
