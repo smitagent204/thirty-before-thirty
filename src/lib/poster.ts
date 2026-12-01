@@ -22,7 +22,6 @@ export interface PosterMeta {
   totalPoints: number;
   completedCount: number;
   totalTasks: number;
-  wifeMode: boolean;
 }
 
 /** A4 при 300 dpi: печать без потери резкости. */
@@ -145,44 +144,69 @@ function drawBackground(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
 }
 
+/** Значок шапки: корона в тонком золотом кольце — выбранный вариант. */
+function drawCrest(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+): void {
+  ctx.strokeStyle = "rgba(255, 215, 94, 0.55)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Размер короны привязан к кольцу: в макете она занимала половину радиуса.
+  const scale = radius / 46;
+  const gold = ctx.createLinearGradient(cx, cy - 20 * scale, cx, cy + 18 * scale);
+  gold.addColorStop(0, "#ffe9a8");
+  gold.addColorStop(0.55, "#f2cd74");
+  gold.addColorStop(1, "#c9922c");
+  ctx.fillStyle = gold;
+
+  ctx.beginPath();
+  ctx.moveTo(cx - 26 * scale, cy + 17 * scale);
+  ctx.lineTo(cx - 26 * scale, cy - 8 * scale);
+  ctx.lineTo(cx - 12 * scale, cy + 4 * scale);
+  ctx.lineTo(cx, cy - 19 * scale);
+  ctx.lineTo(cx + 12 * scale, cy + 4 * scale);
+  ctx.lineTo(cx + 26 * scale, cy - 8 * scale);
+  ctx.lineTo(cx + 26 * scale, cy + 17 * scale);
+  ctx.closePath();
+  ctx.fill();
+
+  for (const [dx, dy] of [
+    [-26, -8],
+    [0, -19],
+    [26, -8],
+  ]) {
+    ctx.beginPath();
+    ctx.arc(cx + dx * scale, cy + dy * scale, 4 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function drawHeader(
   ctx: CanvasRenderingContext2D,
   meta: PosterMeta,
   stamp: string,
 ): void {
-  const crestX = 200;
-  const crestY = 210;
-  const crestR = 82;
-
-  const crest = ctx.createLinearGradient(crestX - crestR, crestY - crestR, crestX + crestR, crestY + crestR);
-  crest.addColorStop(0, '#ffe9a8');
-  crest.addColorStop(1, '#c9922c');
-  ctx.fillStyle = crest;
-  ctx.beginPath();
-  ctx.arc(crestX, crestY, crestR, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = 'rgba(80, 45, 10, 0.7)';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.arc(crestX, crestY, crestR - 8, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = '#2a1a0e';
-  ctx.font = `700 58px ${SERIF}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('30', crestX, crestY + 3);
+  drawCrest(ctx, 200, 210, 82);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = GOLD;
   ctx.font = `700 92px ${SERIF}`;
   ctx.fillText('30 ДО 30', 330, 205);
+  // Подпись идёт точно под центром заголовка, а не по левому краю.
+  const titleCenter = 330 + ctx.measureText('30 ДО 30').width / 2;
 
+  ctx.textAlign = 'center';
   ctx.fillStyle = GOLD_SOFT;
   ctx.font = `italic 44px ${SERIF}`;
-  ctx.fillText('путь к тридцати', 334, 268);
+  ctx.fillText('путь к тридцати', titleCenter, 268);
+  ctx.textAlign = 'left';
 
   ctx.textAlign = 'right';
   ctx.fillStyle = TEXT;
@@ -192,12 +216,6 @@ function drawHeader(
   ctx.fillStyle = GOLD_SOFT;
   ctx.font = `34px ${SANS}`;
   ctx.fillText(`${meta.points} / ${meta.totalPoints} баллов`, SHEET_W - 170, 238);
-
-  if (meta.wifeMode) {
-    ctx.fillStyle = MUTED;
-    ctx.font = `28px ${SANS}`;
-    ctx.fillText('прогресс жены', SHEET_W - 170, 288);
-  }
 
   ctx.textAlign = 'left';
   ctx.strokeStyle = 'rgba(255, 215, 94, 0.28)';
@@ -213,10 +231,16 @@ function drawHeader(
   ctx.lineTo(SHEET_W / 2 + 120, 330);
   ctx.stroke();
 
+  // Отступ под датой: линия-разделитель начинается ниже с запасом.
   ctx.fillStyle = MUTED;
   ctx.font = `26px ${SANS}`;
   ctx.textAlign = 'right';
-  ctx.fillText(stamp, SHEET_W - 170, 318);
+  ctx.fillText(stamp, SHEET_W - 170, 292);
+
+  // Подпись по центру на той же высоте, что и дата: одинаковый отступ от линии.
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('Личный квест', SHEET_W / 2, 292);
   ctx.textAlign = 'left';
 }
 
@@ -322,7 +346,8 @@ function drawCard(
   if (footer) {
     ctx.fillStyle = MUTED;
     ctx.font = `20px ${SANS}`;
-    ctx.fillText(footer, x + pad, y + height - pad - 6);
+    // Отступ под датой: ниже неё остаётся воздух до края карточки.
+    ctx.fillText(footer, x + pad, y + height - 24);
   }
 
   ctx.restore();
@@ -361,8 +386,9 @@ export async function renderPoster(
   const columns = 5;
   const rows = 6;
   const marginX = 150;
-  const gridTop = 386;
-  const gridBottom = SHEET_H - 200;
+  // Больше воздуха после шапки, меньше — под сеткой.
+  const gridTop = 440;
+  const gridBottom = SHEET_H - 180;
   const gapX = 26;
   const gapY = 24;
   const cardW = (SHEET_W - marginX * 2 - gapX * (columns - 1)) / columns;
@@ -381,13 +407,6 @@ export async function renderPoster(
       cardH,
     );
   });
-
-  // Дату уже показывает шапка — в подвале только подпись.
-  ctx.fillStyle = MUTED;
-  ctx.font = `26px ${SANS}`;
-  ctx.textAlign = 'center';
-  ctx.fillText('Личный квест «30 до 30»', SHEET_W / 2, SHEET_H - 120);
-  ctx.textAlign = 'left';
 
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(

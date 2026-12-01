@@ -399,7 +399,6 @@ export function HallOfFame({
         totalPoints: TOTAL_POINTS,
         completedCount: cards.filter((card) => card.completed).length,
         totalTasks: TASKS.length,
-        wifeMode: Boolean(wifeMode),
       });
       if (posterUrlRef.current) URL.revokeObjectURL(posterUrlRef.current);
       const url = URL.createObjectURL(blob);
