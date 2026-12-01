@@ -1,12 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
+import { TOTAL_POINTS } from '@shared/levels';
+import { computePoints } from '@shared/progress';
 import { TASKS } from '@shared/tasks';
 import type { Task } from '@shared/types';
+import { ResultCollect } from './ResultCollect';
+import {
+  downloadBlob,
+  renderPoster,
+  shareBlob,
+  type PosterCard,
+} from '../lib/poster';
 
 /** Три копии подряд: средняя — рабочая, крайние дают бесшовный переход по кругу. */
 const HALL_CARDS = Array.from({ length: 3 }, (_, copy) =>
   TASKS.map((task) => ({ task, copy })),
 ).flat();
+
+/**
+ * Раскладка листа: карточки ложатся на доску вразнобой, но строго по этой
+ * карте. Полёт и постер берут одну и ту же, поэтому фото совпадает с доской.
+ */
+function makePlacement(count: number): number[] {
+  const order = Array.from({ length: count }, (_, index) => index);
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
 
 export interface GalleryEntry {
   image: string | null;
@@ -221,6 +243,174 @@ export function HallOfFame({
   /** Последние записанные стили — не трогаем DOM, если ничего не изменилось. */
   const paintedRef = useRef(new Map<HTMLElement, string>());
 
+  // Сборка постера: сначала подтягиваем все карточки, потом анимация и файл.
+  const [collecting, setCollecting] = useState(false);
+  const [collect, setCollect] = useState<{
+    cards: PosterCard[];
+    sources: Array<DOMRect | null>;
+    /** Натуральный размер карточки аллеи: полёт масштабирует её целиком. */
+    natural: { width: number; height: number };
+    /** placement[ячейка] = индекс карточки: общая раскладка полёта и постера. */
+    placement: number[];
+  } | null>(null);
+  const [poster, setPoster] = useState<{ blob: Blob; url: string } | null>(null);
+  const [posterError, setPosterError] = useState<string | null>(null);
+  const [posterOpen, setPosterOpen] = useState(false);
+  const [posterNote, setPosterNote] = useState<string | null>(null);
+  const posterUrlRef = useRef<string | null>(null);
+  /**
+   * Пока открыт слой сбора или шторка постера, тапы по координатам не должны
+   * доставать до карточек под ним: у аллеи свои слушатели на window.
+   */
+  const overlayBusyRef = useRef(false);
+  overlayBusyRef.current = Boolean(collecting || collect || posterOpen);
+
+  useEffect(() => {
+    return () => {
+      if (posterUrlRef.current) URL.revokeObjectURL(posterUrlRef.current);
+    };
+  }, []);
+
+  const startCollect = async () => {
+    if (collecting || collect || posterOpen) return;
+    setCollecting(true);
+    setPosterNote(null);
+    setPosterError(null);
+    if (poster) {
+      if (posterUrlRef.current) URL.revokeObjectURL(posterUrlRef.current);
+      posterUrlRef.current = null;
+      setPoster(null);
+    }
+    try {
+      /**
+       * Точки вылета — те копии карточки, которые сейчас реально видно.
+       * Карусель бесшовная: слева от центра может стоять карточка из первой
+       * копии (например, последнее задание), и брать за неё среднюю копию
+       * нельзя — она окажется у правого края, и карточка «исчезнет».
+       */
+      const vw = window.innerWidth;
+      const sources = TASKS.map((_, index) => {
+        let best: DOMRect | null = null;
+        let bestDistance = Number.POSITIVE_INFINITY;
+
+        for (const copy of [0, 1, 2]) {
+          const slotIndex = copy * TASKS.length + index;
+          const cardRect = cardRefs.current[slotIndex]?.getBoundingClientRect();
+          const rect =
+            cardRect && cardRect.width > 1
+              ? cardRect
+              : slotRefs.current[slotIndex]?.getBoundingClientRect() ?? null;
+          if (!rect || rect.width < 2) continue;
+
+          const center = rect.left + rect.width / 2;
+          const visible = rect.left + rect.width > 0 && rect.left < vw;
+          // Видимые важнее: среди них берём ближайшую к центру экрана.
+          const distance = (visible ? 0 : vw * 10) + Math.abs(center - vw / 2);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            best = rect;
+          }
+        }
+
+        return best ?? slotRefs.current[TASKS.length + index]?.getBoundingClientRect() ?? null;
+      });
+
+      const cards = await Promise.all(
+        TASKS.map(async (task): Promise<PosterCard> => {
+          const done = completed.includes(task.id);
+          const manual = manualCompleted.includes(task.id);
+          let entry: GalleryEntry | null = null;
+          if (done) {
+            try {
+              entry = await loadEntryCached(task, manual);
+            } catch {
+              entry = null;
+            }
+          }
+          return {
+            task,
+            image: entry?.image ?? null,
+            praise: entry?.praise ?? null,
+            score: entry?.score ?? null,
+            completed: done,
+            manual,
+            date: formatDate(entry?.createdAt ?? null),
+          };
+        }),
+      );
+
+      // Размер карточки знаем по слоту: у него нет 3D-трансформации.
+      const slot = slotRefs.current[TASKS.length];
+      const natural = slot
+        ? { width: slot.offsetWidth, height: slot.offsetHeight }
+        : { width: 300, height: 440 };
+
+      setCollect({ cards, sources, natural, placement: makePlacement(cards.length) });
+    } catch {
+      setPosterNote('Не удалось собрать карточки. Попробуй ещё раз.');
+    } finally {
+      setCollecting(false);
+    }
+  };
+
+  const makePoster = async (cards: PosterCard[]) => {
+    setPosterError(null);
+    try {
+      const blob = await renderPoster(cards, {
+        points: computePoints(completed),
+        totalPoints: TOTAL_POINTS,
+        completedCount: cards.filter((card) => card.completed).length,
+        totalTasks: TASKS.length,
+        wifeMode: Boolean(wifeMode),
+      });
+      if (posterUrlRef.current) URL.revokeObjectURL(posterUrlRef.current);
+      const url = URL.createObjectURL(blob);
+      posterUrlRef.current = url;
+      setPoster({ blob, url });
+    } catch {
+      setPosterError('Не удалось нарисовать постер. Попробуй ещё раз.');
+    }
+  };
+
+  /** Вспышка: карточки уже в сетке — начинаем рисовать лист (один раз). */
+  const posterJobRef = useRef(false);
+  const flashCollect = () => {
+    if (!collect || posterJobRef.current) return;
+    posterJobRef.current = true;
+    // Постер рисует карточки по порядку ячеек — ровно как они легли в полёте.
+    const laidOut = collect.placement.map((cardIndex) => collect.cards[cardIndex]);
+    void makePoster(laidOut).finally(() => {
+      posterJobRef.current = false;
+    });
+  };
+
+  const finishCollect = () => {
+    setCollect(null);
+    setPosterOpen(true);
+    setPosterNote(null);
+  };
+
+  const posterFileName = `30-do-30-${new Date().toISOString().slice(0, 10)}.jpg`;
+
+  const savePoster = () => {
+    if (!poster) return;
+    downloadBlob(poster.blob, posterFileName);
+    setPosterNote('Файл сохранён. Если он не появился — проверь «Загрузки» или галерею.');
+  };
+
+  const sharePoster = async () => {
+    if (!poster) return;
+    try {
+      const shared = await shareBlob(poster.blob, posterFileName);
+      if (!shared) {
+        downloadBlob(poster.blob, posterFileName);
+        setPosterNote('Системное «Поделиться» здесь недоступно — сохранил файл.');
+      }
+    } catch {
+      // Пользователь закрыл системное окно — это не ошибка.
+    }
+  };
+
   const loadEntryCached = useCallback(
     (task: Task, manual: boolean): Promise<GalleryEntry> => {
       const cached = cacheRef.current.get(task.id);
@@ -381,12 +571,14 @@ export function HallOfFame({
     };
 
     const onPointerDown = (event: PointerEvent) => {
+      if (overlayBusyRef.current) return;
       if (event.pointerType === 'mouse') return;
       if (!insideViewport(event.clientX, event.clientY)) return;
       tap = { x: event.clientX, y: event.clientY, at: Date.now() };
     };
 
     const onPointerUp = (event: PointerEvent) => {
+      if (overlayBusyRef.current) return;
       if (event.pointerType === 'mouse') return;
       const start = tap;
       tap = null;
@@ -470,7 +662,10 @@ export function HallOfFame({
           <span>Собираем витрину…</span>
         </div>
       ) : (
-        <div className="hall__viewport" ref={viewportRef}>
+        <div
+          className={`hall__viewport${collect ? ' is-collecting' : ''}`}
+          ref={viewportRef}
+        >
           <div className="hall__track">
             {HALL_CARDS.map(({ task, copy }, index) => (
               <HallCard
@@ -494,11 +689,107 @@ export function HallOfFame({
         </div>
       )}
 
+      {!loading && (
+        <div className="hall__save">
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={() => void startCollect()}
+            disabled={collecting}
+          >
+            {collecting ? 'Собираем карточки…' : '📸 Сохранить результат'}
+          </button>
+          {(posterNote || posterError) && (
+            <p className="hall__save-note">{posterError ?? posterNote}</p>
+          )}
+        </div>
+      )}
+
       <div className="hall__footer">
         <button type="button" className="btn" onClick={onBack}>
           Вернуться к заданиям
         </button>
       </div>
+
+      {collecting && (
+        <div className="collect-loading" role="status">
+          <span className="checking__spinner" aria-hidden="true" />
+          <span>Собираем 30 карточек…</span>
+        </div>
+      )}
+
+      {collect && (
+        <ResultCollect
+          cards={collect.cards}
+          sources={collect.sources}
+          natural={collect.natural}
+          placement={collect.placement}
+          onFlash={flashCollect}
+          onFinish={finishCollect}
+        />
+      )}
+
+      {posterOpen && (
+        <div
+          className="poster-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Сохранение результата"
+        >
+          <div className="scrim" onClick={() => setPosterOpen(false)} />
+          <div className="poster-sheet__card">
+            <div className="sheet__handle" />
+            <h3 className="poster-sheet__title">Твой результат</h3>
+            <p className="poster-sheet__hint">
+              Лист A4, 300 dpi — читается и на печати, и в телефоне. Если кнопка не
+              сработала, удерживай превью и выбери «Сохранить изображение».
+            </p>
+
+            {poster ? (
+              <img
+                className="poster-sheet__preview"
+                src={poster.url}
+                alt="Постер с карточками аллеи славы"
+              />
+            ) : (
+              <div className="poster-sheet__loading">
+                <span className="checking__spinner" aria-hidden="true" />
+                <span>{posterError ?? 'Рисуем постер…'}</span>
+              </div>
+            )}
+
+            <div className="poster-sheet__actions">
+              <button
+                type="button"
+                className="btn btn--sm"
+                disabled={!poster}
+                onClick={savePoster}
+              >
+                Сохранить
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                disabled={!poster}
+                onClick={() => void sharePoster()}
+              >
+                Поделиться
+              </button>
+            </div>
+
+            {posterNote && <p className="poster-sheet__note">{posterNote}</p>}
+
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm"
+              style={{ marginTop: 8 }}
+              onClick={() => setPosterOpen(false)}
+            >
+              Закрыть
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

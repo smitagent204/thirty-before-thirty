@@ -1071,6 +1071,202 @@ button {
   padding: 8px var(--content-pad) calc(16px + var(--safe-bottom));
 }
 
+/* ─────────────────── Сохранение результата (постер) ─────────────────── */
+
+.hall__save {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--content-pad) 6px;
+}
+
+.hall__save-hint {
+  margin: 0;
+  max-width: 320px;
+  color: var(--c-text-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.hall__save-note {
+  margin: 0;
+  color: #ffd0a8;
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.collect-loading {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-fx);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(12, 7, 3, 0.72);
+  backdrop-filter: blur(3px);
+  color: var(--c-text);
+  font-size: 13px;
+}
+
+.collect-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-fx);
+  overflow: hidden;
+  /* Слой забирает все клики: под ним карусель и кнопки не должны реагировать. */
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.collect-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 6, 2, 0.62);
+}
+
+.collect-card {
+  position: fixed;
+  pointer-events: none;
+  transform-origin: top left;
+  will-change: transform;
+  /* Без paint-содержания: иначе мягкое свечение карточки обрезается в углы. */
+  contain: layout style;
+}
+
+/* Внутри — настоящая карточка аллеи: дизайн не подменяется, меняется только масштаб. */
+.collect-card .hall-card {
+  cursor: default;
+  pointer-events: none;
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.55),
+    0 0 24px 2px var(--glow, rgba(255, 215, 94, 0.3));
+}
+
+.collect-sparks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.collect-spark {
+  position: absolute;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  animation: collect-spark 620ms ease-out forwards;
+}
+
+@keyframes collect-spark {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.25);
+  }
+}
+
+/* На время полёта настоящая карусель скрыта: летят именно её карточки. */
+.hall__viewport.is-collecting {
+  visibility: hidden;
+}
+
+.collect-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff8e6;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.collect-flash.is-on {
+  animation: collect-flash 550ms ease-out forwards;
+}
+
+@keyframes collect-flash {
+  0% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.94;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.poster-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-fx) + 10);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.poster-sheet__card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 460px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 10px 18px 18px;
+  border-top: 1px solid rgba(255, 215, 94, 0.3);
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(#271708, #1a0f06);
+}
+
+.poster-sheet__title {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+}
+
+.poster-sheet__hint {
+  margin: 0;
+  color: var(--c-text-muted);
+  font-size: 12px;
+}
+
+.poster-sheet__preview {
+  width: 100%;
+  max-height: 52vh;
+  border: 1px solid rgba(255, 215, 94, 0.25);
+  border-radius: 10px;
+  background: #150d06;
+  object-fit: contain;
+}
+
+.poster-sheet__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 160px;
+  color: var(--c-text-muted);
+  font-size: 12.5px;
+}
+
+.poster-sheet__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.poster-sheet__note {
+  margin: 0;
+  color: #ffd0a8;
+  font-size: 11.5px;
+}
+
 /* Первый запуск: затемняем всё, кроме счётчика, и показываем пальчик. */
 .hall-intro {
   position: absolute;
