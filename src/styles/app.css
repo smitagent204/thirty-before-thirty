@@ -1126,6 +1126,8 @@ button {
   position: absolute;
   inset: 0;
   background: rgba(10, 6, 2, 0.62);
+  /* Шторка постера приходит со своим затемнением — это плавно уступает ей. */
+  transition: opacity 0.35s ease;
 }
 
 .collect-card {
@@ -1208,10 +1210,33 @@ button {
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  animation: poster-sheet-fade 0.26s ease-out both;
+}
+
+/* Своё затемнение: шторка открывается ещё во время полёта карточек. */
+.poster-sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 6, 2, 0.62);
+}
+
+@keyframes poster-sheet-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes poster-sheet-rise {
+  from {
+    opacity: 0.2;
+    transform: translateY(56px);
+  }
 }
 
 .poster-sheet__card {
   position: relative;
+  animation: poster-sheet-rise 0.36s cubic-bezier(0.22, 0.9, 0.3, 1) both;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1372,6 +1397,8 @@ button {
   .task-card.is-flash,
   .hall-intro__finger,
   .header--intro .score,
+  .poster-sheet,
+  .poster-sheet__card,
   .score__value {
     animation: none;
   }

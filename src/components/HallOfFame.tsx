@@ -421,10 +421,14 @@ export function HallOfFame({
     });
   };
 
+  /** Шторка выезжает, пока карточки возвращаются на места, — без паузы. */
+  const revealPoster = () => {
+    setPosterNote(null);
+    setPosterOpen(true);
+  };
+
   const finishCollect = () => {
     setCollect(null);
-    setPosterOpen(true);
-    setPosterNote(null);
   };
 
   const posterFileName = `30-do-30-${new Date().toISOString().slice(0, 10)}.jpg`;
@@ -776,7 +780,9 @@ export function HallOfFame({
           natural={collect.natural}
           placement={collect.placement}
           onFlash={flashCollect}
+          onBack={revealPoster}
           onFinish={finishCollect}
+          dimmed={posterOpen}
         />
       )}
 

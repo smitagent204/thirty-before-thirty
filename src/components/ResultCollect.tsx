@@ -14,8 +14,12 @@ interface ResultCollectProps {
   placement: number[];
   /** Момент вспышки — в этот день строится постер. */
   onFlash: () => void;
+  /** Карточки полетели обратно: можно показывать результат, не дожидаясь. */
+  onBack: () => void;
   /** Карточки вернулись на места, слой можно убирать. */
   onFinish: () => void;
+  /** Шторка уже перекрыла фон своим затемнением — гасим затемнение слоя. */
+  dimmed?: boolean;
 }
 
 const COLUMNS = 5;
@@ -25,7 +29,8 @@ const SHEET_RATIO = 0.707;
 
 /** Тайминг: сборка → пауза со вспышкой → разлёт. */
 const GATHER_MS = 1150;
-const HOLD_MS = 2000;
+/** Пауза с готовой доской после вспышки: короткая — шторка уже ждёт. */
+const HOLD_MS = 900;
 const BACK_MS = 900;
 const BACK_SPREAD_MS = 430;
 
@@ -123,7 +128,9 @@ export function ResultCollect({
   natural,
   placement,
   onFlash,
+  onBack,
   onFinish,
+  dimmed = false,
 }: ResultCollectProps) {
   const [flash, setFlash] = useState(false);
   const sparkLayerRef = useRef<HTMLDivElement | null>(null);
@@ -133,6 +140,8 @@ export function ResultCollect({
   // и новая ссылка на функцию перезапускала бы эффект — анимация зацикливалась.
   const flashCb = useRef(onFlash);
   flashCb.current = onFlash;
+  const backCb = useRef(onBack);
+  backCb.current = onBack;
   const finishCb = useRef(onFinish);
   finishCb.current = onFinish;
 
@@ -216,6 +225,7 @@ export function ResultCollect({
   useEffect(() => {
     if (reduced) {
       flashCb.current();
+      backCb.current();
       const timer = window.setTimeout(() => finishCb.current(), 620);
       return () => window.clearTimeout(timer);
     }
@@ -286,11 +296,15 @@ export function ResultCollect({
       setFlash(true);
       flashCb.current();
     }, FLASH_AT);
+    // Результат показываем в начале обратного полёта, а не после него:
+    // шторка выезжает, пока карточки возвращаются на места.
+    const backTimer = window.setTimeout(() => backCb.current(), BACK_AT);
     const finishTimer = window.setTimeout(() => finishCb.current(), FINISH_AT);
 
     return () => {
       window.cancelAnimationFrame(frame);
       window.clearTimeout(flashTimer);
+      window.clearTimeout(backTimer);
       window.clearTimeout(finishTimer);
     };
   }, [flights, natural, reduced]);
@@ -305,7 +319,7 @@ export function ResultCollect({
       onPointerUp={stop}
       onClick={stop}
     >
-      <div className="collect-scrim" />
+      <div className="collect-scrim" style={dimmed ? { opacity: 0 } : undefined} />
 
       {flights.map((flight, index) => {
         const { card } = flight;
