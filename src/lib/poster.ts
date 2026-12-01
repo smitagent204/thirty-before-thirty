@@ -254,8 +254,8 @@ function drawCard(
   height: number,
 ): void {
   const pad = 12;
-  // Чуть меньше фото в пользу текста: названия должны читаться и на A5.
-  const photoH = Math.round(height * 0.48);
+  // Чуть меньше фото в пользу текста: названия и комментарии читаются на A5.
+  const photoH = Math.round(height * 0.46);
 
   ctx.save();
   roundRect(ctx, x, y, width, height, 18);
@@ -295,19 +295,6 @@ function drawCard(
     ctx.fillText('?', x + width / 2, y + pad + photoH / 2);
   }
 
-  // Баллы поверх фото.
-  if (card.completed && card.score !== null) {
-    const chip = `${card.score}%`;
-    ctx.font = `700 24px ${SANS}`;
-    const chipW = ctx.measureText(chip).width + 26;
-    roundRect(ctx, x + width - pad - chipW - 6, y + pad + 8, chipW, 38, 19);
-    ctx.fillStyle = 'rgba(20, 12, 5, 0.78)';
-    ctx.fill();
-    ctx.fillStyle = GOLD;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(chip, x + width - pad - chipW / 2 - 6, y + pad + 27);
-  }
   ctx.restore();
 
   // Тексты.
@@ -324,7 +311,7 @@ function drawCard(
   });
 
   cursorY += 4;
-  ctx.font = `23px ${SANS}`;
+  ctx.font = `22px ${SANS}`;
   const praise =
     card.completed && card.praise
       ? card.praise
@@ -334,15 +321,15 @@ function drawCard(
           : 'Фото и комментарий пока недоступны.'
         : 'Задание ещё впереди.';
   ctx.fillStyle = card.completed ? GOLD_SOFT : MUTED;
-  const praiseLines = wrapText(ctx, praise, width - pad * 2, 2);
+  // Комментарию — три строки: места под заголовком хватает, обрезать рано.
+  const praiseLines = wrapText(ctx, praise, width - pad * 2, 3);
   praiseLines.forEach((line) => {
     ctx.fillText(line, x + pad, cursorY);
-    cursorY += 28;
+    cursorY += 25;
   });
 
-  const footer = card.completed
-    ? card.date || (card.manual ? 'вручную' : '')
-    : 'ещё не выполнено';
+  // У невыполненного уже написано «ещё впереди» — второй раз не повторяем.
+  const footer = card.completed ? card.date || (card.manual ? 'вручную' : '') : '';
   if (footer) {
     ctx.fillStyle = MUTED;
     ctx.font = `20px ${SANS}`;

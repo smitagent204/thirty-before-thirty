@@ -212,12 +212,9 @@ function HallCard({
               </span>
             </>
           ) : (
-            <>
-              <span className="hall-card__praise hall-card__praise--muted">
-                Задание ещё впереди. Нажми, чтобы найти его в списке.
-              </span>
-              <span className="hall-card__date">Ещё не выполнено</span>
-            </>
+            <span className="hall-card__praise hall-card__praise--muted">
+              Задание ещё впереди. Нажми, чтобы найти его в списке.
+            </span>
           )}
         </div>
       </button>

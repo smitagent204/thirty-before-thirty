@@ -379,12 +379,9 @@ export function ResultCollect({
                     </span>
                   </>
                 ) : (
-                  <>
-                    <span className="hall-card__praise hall-card__praise--muted">
-                      Задание ещё впереди.
-                    </span>
-                    <span className="hall-card__date">Ещё не выполнено</span>
-                  </>
+                  <span className="hall-card__praise hall-card__praise--muted">
+                    Задание ещё впереди.
+                  </span>
                 )}
               </div>
             </div>
