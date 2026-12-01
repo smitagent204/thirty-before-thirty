@@ -7,7 +7,9 @@ import type { Task } from '@shared/types';
 import { ResultCollect } from './ResultCollect';
 import {
   downloadBlob,
+  needsShareToSave,
   renderPoster,
+  saveToGallery,
   shareBlob,
   type PosterCard,
 } from '../lib/poster';
@@ -265,6 +267,42 @@ export function HallOfFame({
   const overlayBusyRef = useRef(false);
   overlayBusyRef.current = Boolean(collecting || collect || posterOpen);
 
+  /**
+   * Пока открыт слой сбора или шторка постера, страница под ними не должна
+   * скроллиться. На iOS `overflow: hidden` на body не держит палец, поэтому
+   * фиксируем body и возвращаем прокрутку на место при закрытии.
+   */
+  const overlayLocked = Boolean(collecting || collect || posterOpen);
+  useEffect(() => {
+    if (!overlayLocked) return;
+    const { body } = document;
+    const scrollY = window.scrollY;
+    const prev = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width,
+      overflow: body.style.overflow,
+    };
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.left = '0';
+    body.style.right = '0';
+    body.style.width = '100%';
+    body.style.overflow = 'hidden';
+
+    return () => {
+      body.style.position = prev.position;
+      body.style.top = prev.top;
+      body.style.left = prev.left;
+      body.style.right = prev.right;
+      body.style.width = prev.width;
+      body.style.overflow = prev.overflow;
+      window.scrollTo(0, scrollY);
+    };
+  }, [overlayLocked]);
+
   useEffect(() => {
     return () => {
       if (posterUrlRef.current) URL.revokeObjectURL(posterUrlRef.current);
@@ -392,8 +430,22 @@ export function HallOfFame({
 
   const posterFileName = `30-do-30-${new Date().toISOString().slice(0, 10)}.jpg`;
 
-  const savePoster = () => {
+  const savePoster = async () => {
     if (!poster) return;
+    // На iPhone ссылка с download открывает картинку вместо сохранения —
+    // идём через системную шторку, где есть «Сохранить изображение».
+    if (needsShareToSave()) {
+      try {
+        const shared = await saveToGallery(poster.blob, posterFileName);
+        if (shared) {
+          setPosterNote('Выбери «Сохранить изображение» — постер окажется в «Фото».');
+          return;
+        }
+      } catch {
+        // Шторку закрыли, не сохранив, — это не ошибка.
+        return;
+      }
+    }
     downloadBlob(poster.blob, posterFileName);
     setPosterNote('Файл сохранён. Если он не появился — проверь «Загрузки» или галерею.');
   };
@@ -763,7 +815,7 @@ export function HallOfFame({
                 type="button"
                 className="btn btn--sm"
                 disabled={!poster}
-                onClick={savePoster}
+                onClick={() => void savePoster()}
               >
                 Сохранить
               </button>

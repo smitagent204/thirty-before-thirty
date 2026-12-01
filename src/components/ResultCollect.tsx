@@ -192,7 +192,9 @@ export function ResultCollect({
               scale: clamp(source.width / natural.width, 0.3, 1.35),
             }
           : {
-              left: fromLeft ? -edgeWidth * 0.7 : vw - edgeWidth * 0.3,
+              // Стартуем полностью за краем экрана: на телефоне карточка
+              // иначе торчит из-за борта и выдает «заготовку» до старта.
+              left: fromLeft ? -edgeWidth - 32 : vw + 32,
               top: vh * 0.16 + Math.random() * vh * 0.42,
               scale: edgeScale,
             };

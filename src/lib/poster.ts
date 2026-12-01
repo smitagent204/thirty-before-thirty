@@ -382,14 +382,11 @@ export async function renderPoster(
     );
   });
 
+  // Дату уже показывает шапка — в подвале только подпись.
   ctx.fillStyle = MUTED;
   ctx.font = `26px ${SANS}`;
   ctx.textAlign = 'center';
-  ctx.fillText(
-    `Собрано ${stamp} · личный квест «30 до 30»`,
-    SHEET_W / 2,
-    SHEET_H - 120,
-  );
+  ctx.fillText('Личный квест «30 до 30»', SHEET_W / 2, SHEET_H - 120);
   ctx.textAlign = 'left';
 
   return new Promise<Blob>((resolve, reject) => {
@@ -417,14 +414,63 @@ export function downloadBlob(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-/** Системное «Поделиться» с файлом. false — браузер не умеет. */
+type ShareNavigator = Navigator & {
+  canShare?: (data?: { files?: File[] }) => boolean;
+  share?: (data: { files?: File[] }) => Promise<void>;
+};
+
+function getShareNavigator(): ShareNavigator {
+  return navigator as ShareNavigator;
+}
+
+/**
+ * «Поделиться»: отдаём файлом, а не картинкой — так Telegram и другие
+ * мессенджеры не пережимают постер и надписи остаются читаемыми.
+ * Без title: иначе мессенджер прикрепляет текст подписью к фото.
+ */
 export async function shareBlob(blob: Blob, filename: string): Promise<boolean> {
-  const file = new File([blob], filename, { type: blob.type });
-  const nav = navigator as Navigator & {
-    canShare?: (data?: { files?: File[] }) => boolean;
-    share?: (data: { files?: File[]; title?: string }) => Promise<void>;
-  };
-  if (!nav.share || !nav.canShare?.({ files: [file] })) return false;
-  await nav.share({ files: [file], title: '30 до 30' });
+  const nav = getShareNavigator();
+  if (!nav.share) return false;
+
+  // Сначала пробуем документ (без пережима), потом — обычную картинку.
+  const variants = [
+    new File([blob], filename, { type: 'application/octet-stream' }),
+    new File([blob], filename, { type: blob.type || 'image/jpeg' }),
+  ];
+  for (let index = 0; index < variants.length; index += 1) {
+    const file = variants[index];
+    if (nav.canShare && !nav.canShare({ files: [file] })) continue;
+    try {
+      await nav.share({ files: [file] });
+      return true;
+    } catch (error) {
+      // Закрытие шторки — не повод подменять файл; иначе пробуем картинку.
+      const aborted = (error as { name?: string })?.name === 'AbortError';
+      if (aborted || index === variants.length - 1) throw error;
+    }
+  }
+  return false;
+}
+
+/**
+ * Сохранение на iPhone: «скачать» через <a download> там открывает картинку
+ * на весь экран. Вместо этого отдаём JPEG в системную шторку — в ней есть
+ * пункт «Сохранить изображение», и постер попадает в «Фото».
+ */
+export async function saveToGallery(blob: Blob, filename: string): Promise<boolean> {
+  const nav = getShareNavigator();
+  if (!nav.share) return false;
+  const file = new File([blob], filename, { type: blob.type || 'image/jpeg' });
+  if (nav.canShare && !nav.canShare({ files: [file] })) return false;
+  await nav.share({ files: [file] });
   return true;
+}
+
+/** На iOS и iPadOS скачивание ссылкой не работает — нужна системная шторка. */
+export function needsShareToSave(): boolean {
+  const nav = navigator as ShareNavigator & { maxTouchPoints?: number };
+  return (
+    /iPad|iPhone|iPod/.test(nav.userAgent) ||
+    (nav.userAgent.includes('Mac') && (nav.maxTouchPoints ?? 0) > 1)
+  );
 }
